@@ -47,12 +47,11 @@ const fetchTextLines = packages.flatMap(({ baseName, modulePath, lockInfo }) => 
   if (isNpmDep) {
     const tarballName = path.basename(nameUrl).replaceAll("@", "-");
     return [
-      `"${modulePath}" = extractTarball (`,
-      `  pkgs.fetchurl {`,
-      `    url = "https://registry.npmjs.org/${baseName}/-/${tarballName}.tgz";`,
-      `    hash = "${hash}";`,
-      `  }`,
-      `);`,
+      `"${modulePath}" = fetchFromNpmjs {`,
+      `  baseName = "${baseName}";`,
+      `  tarballName = "${tarballName}";`,
+      `  hash = "${hash}";`,
+      `};`,
     ];
   }
 
@@ -102,12 +101,23 @@ process.stdout.write(`{
 }:
 let
   lib = pkgs.lib;
-  extractTarball =
-    src:
-    pkgs.runCommand "extracted-\${src.name}" { } ''
-      mkdir "$out"
-      \${pkgs.libarchive}/bin/bsdtar -xf \${src} --strip-components 1 -C "$out"
-    '';
+  fetchFromNpmjs =
+    {
+      baseName,
+      tarballName,
+      hash,
+    }:
+    pkgs.runCommand "extracted-\${lib.strings.sanitizeDerivationName tarballName}"
+      {
+        src = pkgs.fetchurl {
+          url = "https://registry.npmjs.org/\${baseName}/-/\${tarballName}.tgz";
+          inherit hash;
+        };
+      }
+      ''
+        mkdir "$out"
+        tar -xf "$src" --strip-components 1 -C "$out"
+      '';
   packages = {
 ${fetchTextLines.map((line) => `    ${line}`).join("\n")}
   };
